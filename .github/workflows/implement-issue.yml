@@ -1,0 +1,70 @@
+# Assesses a new issue and, when a maintainer asks, fixes it as a pull request, ready for
+# review, by the shared workflow of menil/issue-and-pr-agent-actions (called by @v1, the
+# latest 1.x release). Read "Issue implementation" in that repository's README first. It
+# needs the repository setting "Allow
+# GitHub Actions to create and approve pull requests", it uses the Claude subscription token,
+# and the model only ever runs the commands named below.
+#
+# A new issue by an owner, member or collaborator is assessed (a model says whether it is
+# real) and stops there. A fix is attempted when someone with write access applies the
+# ready-to-implement label. Set the repository variable AGENT_AUTO to 'true' to go straight
+# to the fix, or to 'off' to stop the automatic assessment. The no-agent label keeps the
+# agent off an issue.
+#
+# The checks on a pull request the agent opens wait for someone to click "Approve and run".
+# A merged fix: or feat: commit makes publish.yml release and publish to npm.
+name: Implement issue
+
+on:
+  issues:
+    types: [opened, labeled]
+
+# Nothing by default; the one job below asks for what the jobs it calls need between them.
+permissions: {}
+
+# One run per issue, queued and never cancelled halfway.
+concurrency:
+  group: implement-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  implement:
+    # The most the called jobs need between them. Each of them asks for less, and none asks
+    # for `workflows`.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: menil/issue-and-pr-agent-actions/.github/workflows/implement.yml@v1
+    with:
+      # Repository variables, both optional. AGENT_AUTO: unset only assesses new trusted
+      # issues, 'true' also fixes them, 'off' does neither. AGENT_DAILY_CAP: the most
+      # assessments in 24 hours; unset means 5 and 0 pauses everything.
+      agent_auto: ${{ vars.AGENT_AUTO }}
+      daily_cap: ${{ vars.AGENT_DAILY_CAP }}
+      # The same Nix shell and install step that validate.yml uses.
+      install_nix: true
+      setup_command: nix-shell --run 'bun install --frozen-lockfile'
+      assess_command_tools: "Bash(nix-shell --run 'just test')"
+      # The tests, the formatter and the checks, so a change can be made to pass what
+      # validation will ask. Not `just format`: it also rewrites .claude/settings.json,
+      # which the agent may not change.
+      fix_command_tools: "Bash(nix-shell --run 'just test'),Bash(nix-shell --run 'just lint'),Bash(nix-shell --run 'just typecheck'),Bash(nix-shell --run 'bun run format'),Bash(nix-shell --run 'just validate')"
+      repository_notes: |
+        jsonresume-theme-signal is a JSON Resume theme written in TypeScript and run with
+        bun. The code is in src/ (template.hbs, style.css, helpers.ts) and the tests are in
+        tests/, with a sample resume in tests/fixtures/. Dependencies are already installed.
+        Run the tests with `nix-shell --run 'just test'`, exactly like that. You cannot see
+        a rendered page, so do not claim to have verified how anything looks.
+      fix_repository_notes: |
+        jsonresume-theme-signal is a JSON Resume theme written in TypeScript and run with
+        bun. The code is in src/ (template.hbs, style.css, helpers.ts) and the tests are in
+        tests/, with a sample resume in tests/fixtures/. Dependencies are already installed.
+        Run the tests with `nix-shell --run 'just test'`, format with
+        `nix-shell --run 'bun run format'` and run the full check with
+        `nix-shell --run 'just validate'`, exactly like that. You cannot see a rendered
+        page, so do not claim to have verified how anything looks. Add a regression test
+        next to the existing ones for any behaviour you change.
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
