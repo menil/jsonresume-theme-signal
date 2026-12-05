@@ -56,7 +56,7 @@ npm install jsonresume-theme-signal
 
 Render HTML programmatically:
 ```ts
-import { render, buildHtml } from "jsonresume-theme-signal";
+import { render } from "jsonresume-theme-signal";
 
 // Render HTML string from JSON Resume object
 const html = render(resumeData, {
@@ -66,7 +66,13 @@ const html = render(resumeData, {
   density: "normal",  // optional: "compact" | "normal" | "spacious"
 });
 
-// Or compile directly from a JSON file on disk
+```
+
+`buildHtml` writes HTML from a JSON file on disk. Because it uses Node's file system, it is not exported from the published npm package—published package users should call `render()` and handle file I/O themselves. When working from a local checkout of this repository, you can import `buildHtml` from `src/cli.ts`:
+
+```ts
+import { buildHtml } from "./src/cli.ts";
+
 const outputPath = buildHtml("resume.json", "dist/resume.html");
 ```
 
